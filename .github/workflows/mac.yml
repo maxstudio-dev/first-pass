@@ -1,27 +1,53 @@
 # Checks First Pass in real Zotero on macOS, with Apple and Intel processors.
 # On its own and one computer after the other: Macs are scarce, and GitHub gives up after a quarter of an hour without one.
+# The timer tries again what has not passed yet for the newest commit. Take it out once everything has.
 name: mac
 on:
   push:
     branches: [main]
     paths: ['src/**', 'tools/**', '.github/workflows/mac.yml']
+  schedule:
+    - cron: '23 */4 * * *'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  plan: # What has not passed yet?
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      left: ${{ steps.look.outputs.left }}
+    steps:
+      - id: look
+        shell: python
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          import json, os, urllib.request
+          ALL = [("macos-26", "11.0"), ("macos-15-intel", "11.0"), ("macos-15", "8.0.4"), ("macos-26-intel", "8.0.4")]
+          def get(path):
+              head = {"Authorization": "Bearer " + os.environ["TOKEN"]} if os.environ.get("TOKEN") else {}
+              url = f"https://api.github.com/repos/{os.environ['GITHUB_REPOSITORY']}/actions/{path}"
+              return json.load(urllib.request.urlopen(urllib.request.Request(url, headers=head), timeout=30))
+          passed = set()
+          for run in get(f"workflows/mac.yml/runs?per_page=50&head_sha={os.environ['GITHUB_SHA']}")["workflow_runs"]:
+              passed |= {j["name"] for j in get(f"runs/{run['id']}/jobs?per_page=50&filter=all")["jobs"] if j["conclusion"] == "success"}
+          left = [{"os": o, "zotero": z} for o, z in ALL if f"Zotero {z} on {o}" not in passed]
+          print("passed:", sorted(passed), "left:", left)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write("left=" + json.dumps(left) + "\n")
   zotero:
+    needs: plan
+    if: needs.plan.outputs.left != '[]'
     strategy:
       fail-fast: false
       max-parallel: 1
       matrix:
-        include:
-          - { os: macos-26, zotero: '11.0' }
-          - { os: macos-15-intel, zotero: '11.0' }
-          - { os: macos-15, zotero: '8.0.4' }
-          - { os: macos-15-intel, zotero: '8.0.4' }
+        include: ${{ fromJSON(needs.plan.outputs.left) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     name: Zotero ${{ matrix.zotero }} on ${{ matrix.os }}

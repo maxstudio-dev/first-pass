@@ -300,6 +300,72 @@ var SCENARIOS = {
 		check(await viaMenu(main, "first-pass-tools", "menu_ToolsPopup"), "switching it on again brings it back");
 	},
 
+	/** A slow computer, and a Zotero that changes papers while someone types. */
+	async slow(main) {
+		const { collection } = await makePapers(SAMPLE.slice(0, 60), "Slow");
+		await main.ZoteroPane.collectionsView.selectCollection(collection.id);
+		(await viaMenu(main, "first-pass-tools", "menu_ToolsPopup")).doCommand();
+		const win = await until(screenWindow, "the window"), app = win.firstPass, doc = win.document; await app.ready;
+		doc.querySelector("form").requestSubmit(); await until(() => app.sheet?.isConnected, "the first paper");
+		const accel = { [Zotero.isMac ? "metaKey" : "ctrlKey"]: true }, field = () => doc.querySelector("input[type=search]");
+		/** What Zotero's sync does: a decision made elsewhere arrives. */
+		const arrives = async () => {
+			const k = app.papers.findIndex((p, n) => !app.states[n].title && n !== app.current), item = Zotero.Items.get(app.papers[k].id);
+			item.addTag("Screening: exclude"); await item.saveTx();
+			await until(() => app.states[k].title === "exclude", "the decision to arrive", 5000); await sleep(300);
+		};
+
+		const frame = win.requestAnimationFrame;
+		win.requestAnimationFrame = (f) => win.setTimeout(() => frame.call(win, f), 250);
+		key(win, "f", accel); await sleep(900);
+		check(doc.activeElement === field(), "Ctrl or Cmd F keeps the cursor in the search field when the page is drawn late", doc.activeElement?.outerHTML.slice(0, 80));
+		win.requestAnimationFrame = frame;
+
+		const typed = (what) => check(doc.activeElement === field() && field().value === "ins" && field().selectionStart === 2, what, [doc.activeElement?.localName, field()?.value, field()?.selectionStart]);
+		field().focus(); field().value = "ins"; field().dispatchEvent(new win.Event("input")); field().setSelectionRange(2, 2);
+		await arrives();
+		typed("typing in the search field goes on when a decision arrives from elsewhere");
+		const late = new Zotero.Item("journalArticle"); late.setField("title", "A paper added later"); late.setCollections([collection.id]); await late.saveTx();
+		await until(() => app.stale === 1, "the new paper to be noticed", 5000); await sleep(300);
+		typed("and when a paper is added");
+		check(doc.querySelector(".notice")?.textContent.includes("1 paper was added"), "which is said above the list");
+		field().value = ""; field().dispatchEvent(new win.Event("input"));
+
+		button(win, "Report").click(); await sleep(200);
+		doc.getElementById("n-removedBefore").focus();
+		await arrives();
+		check(doc.activeElement.id === "n-removedBefore", "typing a number for the report goes on, too", doc.activeElement?.outerHTML.slice(0, 80));
+
+		button(win, "Settings").click(); await until(() => doc.getElementById("question"), "the settings");
+		doc.getElementById("question").value = "Half a sentence";
+		await arrives();
+		check(doc.getElementById("question")?.value === "Half a sentence", "the settings stay open when a decision arrives from elsewhere");
+		if (doc.getElementById("question")) button(win, "Cancel").click();
+		button(win, "Title and abstract").click(); await sleep(200);
+		check(doc.querySelector(".tabs [aria-current]").textContent.includes(`${app.numbers().read}/`) && app.numbers().read === 3, "and all three are counted afterwards", app.numbers());
+
+		// Undo while Zotero is still busy with the decision.
+		await app.store.queue;
+		const i = app.current, item = Zotero.Items.get(app.papers[i].id), save = item.saveTx, entries = app.review.log.length;
+		item.saveTx = async function (...a) { const r = await save.apply(this, a); await sleep(500); return r; };
+		key(win, "e"); await sleep(300); key(win, "u");
+		let jumped = app.current !== i || app.states[i].title;
+		for (const end = Date.now() + 2000; Date.now() < end; await sleep(20)) jumped ||= app.current !== i || app.states[i].title;
+		delete item.saveTx; await app.store.queue; await sleep(300);
+		check(!jumped && app.current === i, "undo during a slow save keeps the paper on the screen", [String(jumped), app.current === i]);
+		check(!item.getTags().some((x) => x.tag.startsWith("Screening")) && app.review.log.length === entries + 2, "and leaves no tag and no extra step in the record", [item.getTags(), app.review.log.slice(entries)]);
+
+		// Close while Zotero still has decisions to save.
+		const slowed = [], ids = [];
+		for (const p of app.papers) { const it = Zotero.Items.get(p.id), real = it.saveTx; it.saveTx = async function (...a) { await sleep(300); return real.apply(this, a); }; slowed.push(it); }
+		for (let k = 0; k < 6; k++) { ids.push(app.papers[app.current].id); key(win, "e"); }
+		await sleep(700); key(win, "w", accel);
+		await until(() => win.closed, "the window to close", 8000); await sleep(1500);
+		for (const it of slowed) delete it.saveTx;
+		const kept = ids.filter((id) => Zotero.Items.get(id).hasTag("Screening: exclude")).length;
+		check(kept === 6, "closing the window waits until every decision is saved", `${kept} of 6 saved`);
+	},
+
 	/** A visible window, real keys from the system, and the system's own dialogs. For test computers. */
 	async desk(main) {
 		const { collection } = await makePapers(SAMPLE, "Insomnia trials");

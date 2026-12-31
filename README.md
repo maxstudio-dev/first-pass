@@ -67,7 +67,7 @@ The checks for macOS and Linux are ready in `.github/workflows/check.yml`. They 
 ## Tested
 
 - 16 tests of the calculations (`node --test test/engine.test.mjs`). The learner gives the same scores as scikit-learn's LinearSVC (difference below 0.0000001), the stopping test the same probabilities as scipy.
-- 81 checks in real Zotero, in a separate profile without network: `python tools/zotero-check/run.py <folder with Zotero> <work folder> tour`, then `switch` and `edge`. They cover a whole review from setup to report, a failed save, a damaged file, a read-only group, titles with markup, German and Chinese Zotero, and folders with accents and Chinese characters.
+- 91 checks in real Zotero, in a separate profile without network: `python tools/zotero-check/run.py <folder with Zotero> <work folder> tour`, then `switch`, `edge` and `slow`. They cover a whole review from setup to report, a slow computer, changes that arrive from elsewhere while you type, a failed save, a damaged file, a read-only group, titles with markup, German and Chinese Zotero, and folders with accents and Chinese characters.
 - 5,214 real papers in Zotero 11 on Windows: ready in 2 seconds, 12 ms per decision (median), 20 ms at worst.
 - The review replay: `python tools/fetch_synergy.py <folder>`, then `node test/bench.mjs <folder> --stop Hall_2012`.
 

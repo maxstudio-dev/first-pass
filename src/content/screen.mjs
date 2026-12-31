@@ -22,6 +22,7 @@ class App {
 		this.view = "read";
 		this.history = [];
 		this.skipped = new Set();
+		this.saving = new Map(); // paper id: decisions Zotero has not saved yet
 		document.title = `${this.store.name} \u2013 First Pass`;
 	}
 
@@ -53,6 +54,8 @@ class App {
 	/** Read all papers, restore decisions from their tags, build the index. */
 	async load(importOlder = false) {
 		const { store, review } = this;
+		this.message("Reading the collection\u2026");
+		await store.queue;
 		this.papers = await store.readPapers(review.subcollections, async (n) => { this.message(`Reading ${num(n)} papers\u2026`); await pause(); });
 		this.at = new Map(this.papers.map((p, i) => [p.id, i]));
 		this.gone = new Uint8Array(this.papers.length);
@@ -194,11 +197,16 @@ class App {
 
 	save(i, state) {
 		this.store.saveReview(this.review).catch((e) => this.fail(e));
-		this.store.write(this.papers[i], this.review.label, state).catch((e) => {
-			// Zotero did not take it. Show what is really stored.
-			this.states[i] = this.store.state(this.papers[i], this.review.label);
-			this.teach(i, this.states[i]);
-			this.fail(e, `The decision on \u201c${this.papers[i].title}\u201d was not saved.`);
+		const { saving } = this, paper = this.papers[i];
+		saving.set(paper.id, (saving.get(paper.id) || 0) + 1);
+		const settled = () => { const n = saving.get(paper.id) - 1; if (n) saving.set(paper.id, n); else saving.delete(paper.id); return !n; };
+		this.store.write(paper, this.review.label, state).then(settled, (e) => {
+			// Zotero did not take it. Show what is really stored, unless a newer decision is on its way.
+			if (settled()) {
+				this.states[i] = this.store.state(paper, this.review.label);
+				this.teach(i, this.states[i]);
+			}
+			this.fail(e, `The decision on \u201c${paper.title}\u201d was not saved.`);
 			this.refresh();
 		});
 	}
@@ -234,7 +242,7 @@ class App {
 		if (type === "collection-item") {
 			if (event !== "add") return;
 			const mine = ids.map((x) => String(x).split("-").map(Number)).filter(([c, id]) => c === collectionID && !this.at.has(id));
-			if (mine.length) { this.stale += mine.length; this.render(); }
+			if (mine.length) { this.stale += mine.length; this.update(); }
 			return;
 		}
 		const hit = ids.map((id) => this.at.get(Number(id))).filter((i) => i !== undefined);
@@ -244,7 +252,8 @@ class App {
 		for (const i of hit) {
 			const paper = this.papers[i], item = event === "delete" ? null : Zotero.Items.get(paper.id), gone = !item || item.deleted ? 1 : 0;
 			if (gone !== this.gone[i]) { this.gone[i] = gone; this.teach(i, this.states[i]); changed = true; }
-			if (gone) continue;
+			// While a newer decision waits to be saved, the tags are behind what is on the screen.
+			if (gone || this.saving.has(paper.id)) continue;
 			paper.tags = item.getTags().map((t) => t.tag);
 			const now = this.store.state(paper, this.review.label), was = this.states[i];
 			for (const stage of [TITLE, FULL]) {
@@ -259,7 +268,7 @@ class App {
 		this.store.saveReview(this.review).catch((e) => this.fail(e));
 		if (!this.pinned && (this.current < 0 || this.gone[this.current] || this.states[this.current][this.stage])) this.pick();
 		if (this.pinned && this.gone[this.current]) this.pick();
-		this.render();
+		this.update();
 	}
 
 	/* ---- page ---- */
@@ -278,8 +287,12 @@ class App {
 
 	zoteroLog(error) { Zotero.logError(error); }
 
+	/** Draw again after a change from outside, unless the settings are open. They draw the page when they close. */
+	update() { if (this.canvas?.isConnected) this.render(); }
+
 	render() {
 		if (!this.papers) return;
+		const field = document.activeElement, held = field?.id && root.contains(field) ? { id: field.id, from: field.selectionStart, to: field.selectionEnd } : null;
 		this.tabs = {};
 		const tab = (key, label, on, act) => { this.tabs[key] = h("span", { class: "n" }); return h("button", { type: "button", "aria-current": on ? "page" : null, onclick: act }, label, this.tabs[key]); };
 		const reading = this.view === "read" && !this.pinned;
@@ -301,6 +314,11 @@ class App {
 		const body = this.view === "list" ? listView(this) : this.view === "report" ? reportView(this) : readView(this);
 		root.replaceChildren(top, ...notes, h("div", { class: "strip" }, this.canvas, this.stripText), ...body);
 		this.refresh();
+		// Someone may be typing.
+		const again = held && document.getElementById(held.id);
+		if (!again) return;
+		again.focus({ preventScroll: true });
+		if (held.from != null) again.setSelectionRange(held.from, held.to);
 	}
 
 	/** Update what changes with every decision. */
@@ -326,6 +344,13 @@ class App {
 
 	backToList() { this.pinned = false; this.go(this.stage, "list"); }
 
+	find() {
+		if (this.view !== "list") this.backToList();
+		const field = document.getElementById("search");
+		field.focus();
+		field.select();
+	}
+
 	why() {
 		if (this.current < 0 || this.stage !== TITLE || this.review.order !== "learned") return null;
 		return this.session.why(this.current);
@@ -347,7 +372,7 @@ class App {
 		if (accel && !e.repeat) {
 			// A window of its own has no menu, so these keys need to be handled here.
 			const k = latin(e), act = k === "w" ? closeWindow : k === "z" && !typing && this.canvas?.isConnected ? () => this.undo()
-				: k === "f" && this.papers && this.canvas?.isConnected ? () => { this.backToList(); setTimeout(() => root.querySelector("input[type=search]")?.select(), 60); } : null;
+				: k === "f" && this.papers && this.canvas?.isConnected ? () => this.find() : null;
 			if (act) { e.preventDefault(); act(); }
 			return;
 		}
@@ -388,7 +413,7 @@ function closeWindow() {
 }
 window.addEventListener("close", (e) => {
 	// Let the last decision reach Zotero before the window goes away.
-	if (!app.store.pending || app.closing) return;
+	if ((!app.store.pending && !app.saving.size) || app.closing) return;
 	e.preventDefault();
 	app.closing = true;
 	Promise.allSettled([app.store.queue, app.store.flush()]).then(() => window.close());

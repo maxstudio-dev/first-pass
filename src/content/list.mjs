@@ -79,9 +79,9 @@ export function listView(app) {
 		shown.textContent = `${num(rows.length)} of ${num([...app.living()].length)} papers`;
 		if (rows.length) draw(); else inner.replaceChildren(h("p", { class: "empty" }, "No papers match."));
 	}
-	const pick = h("select", { "aria-label": "Show", onchange: (e) => { app.filter = e.target.value; fill(); } }, ...Object.entries(FILTERS).map(([k, [name]]) => h("option", { value: k }, name)));
+	const pick = h("select", { id: "show", "aria-label": "Show", onchange: (e) => { app.filter = e.target.value; fill(); } }, ...Object.entries(FILTERS).map(([k, [name]]) => h("option", { value: k }, name)));
 	pick.value = app.filter;
-	const search = h("input", { type: "search", placeholder: "Title, author, year or journal", "aria-label": "Search", oninput: (e) => { app.search = e.target.value; fill(); } });
+	const search = h("input", { type: "search", id: "search", placeholder: "Title, author, year or journal", "aria-label": "Search", oninput: (e) => { app.search = e.target.value; fill(); } });
 	search.value = app.search;
 	list.addEventListener("scroll", () => rows.length && draw());
 	list.addEventListener("keydown", (e) => {
@@ -96,7 +96,7 @@ export function listView(app) {
 	});
 	const back = app.listScroll || 0;
 	list.addEventListener("scroll", () => { app.listScroll = list.scrollTop; });
-	requestAnimationFrame(() => { if (!list.isConnected) return; fill(true); list.scrollTop = back; draw0(); list.focus({ preventScroll: true }); });
+	requestAnimationFrame(() => { if (!list.isConnected) return; fill(true); list.scrollTop = back; draw0(); if (document.activeElement === document.body) list.focus({ preventScroll: true }); });
 	const draw0 = () => rows.length && draw();
 	return [h("div", { class: "listbar" }, h("div", { class: "search" }, icon("search"), search), pick, shown, h("span", { class: "soft" }, "Open a paper to change its decision")), heads, list];
 }

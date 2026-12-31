@@ -4,7 +4,7 @@
       "updates": [
         {
           "version": "1.0.0",
-          "update_hash": "sha256:717e6f6604b17623e6e04839a479329107c99efe3f7bb6065acc13d60568bfee",
+          "update_hash": "sha256:8d5881c1a5e4e524d1c0f66f00a35259ffa760c4fa5724b5c0c4c493d38ddeef",
           "update_link": "https://github.com/maxstudio-dev/first-pass/releases/download/v1.0.0/first-pass-1.0.0.xpi",
           "applications": {
             "zotero": {

@@ -8,6 +8,7 @@ function startup() {
 		if (/first-pass|First Pass|firstPass/.test(t) && !/check@first-pass/.test(t)) seen.push(t.slice(0, 500));
 	} };
 	Services.console.registerListener(listener);
+	IOUtils.writeUTF8(PathUtils.join(OUT, "pid"), String(Services.appinfo.processID));
 	(async () => {
 		let ok = false;
 		try {

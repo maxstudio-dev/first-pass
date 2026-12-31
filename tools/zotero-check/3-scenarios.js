@@ -335,7 +335,7 @@ var SCENARIOS = {
 		await outside({ keys: [..."tricky"] });
 		await until(() => doc.querySelectorAll(".row").length === 1, "the search to find one paper", 4000);
 		check(true, "Ctrl or Cmd F, then typing, finds a paper");
-		await outside({ keys: ["accel+a", "accel+c", "End", "accel+v"] });
+		await outside({ keys: ["accel+a", "accel+c", "Right", "accel+v"] });
 		check(search.value === "trickytricky", "copy and paste work in a field", search.value);
 		await outside({ screen: "screen-list.png" });
 

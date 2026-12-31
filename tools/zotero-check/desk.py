@@ -21,11 +21,11 @@ def press(key):
     """A letter, a digit, 'Return', 'Escape', or 'accel+x' (Cmd on a Mac, Ctrl elsewhere)."""
     accel, name = key.startswith("accel+"), key.split("+")[-1]
     if MAC:
-        codes = {"Return": 36, "Escape": 53, "End": 119}
+        codes = {"Return": 36, "Escape": 53, "Right": 124}
         what = f"key code {codes[name]}" if name in codes else f'keystroke "{name}"'
         run("osascript", "-e", f'tell application "System Events" to {what}' + (" using command down" if accel else ""))
     elif WIN:
-        name = {"Return": "{ENTER}", "Escape": "{ESC}", "End": "{END}"}.get(name, name)
+        name = {"Return": "{ENTER}", "Escape": "{ESC}", "Right": "{RIGHT}"}.get(name, name)
         run("powershell", "-NoProfile", "-Command", "Add-Type -AssemblyName System.Windows.Forms; [System.Windows.Forms.SendKeys]::SendWait('" + ("^" if accel else "") + name + "')")
     else:
         run("xdotool", "key", "--clearmodifiers", ("ctrl+" if accel else "") + name)

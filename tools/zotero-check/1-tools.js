@@ -23,6 +23,7 @@ async function until(test, what, ms = 15000) {
 }
 /** A picture of a window, also when it is not on any screen. */
 async function shot(win, name) {
+	if (ARGS.pictures === "0") return;
 	await sleep(150);
 	const w = win.innerWidth, h = win.innerHeight, scale = 1.5;
 	const bitmap = await win.browsingContext.currentWindowGlobal.drawSnapshot(new win.DOMRect(0, 0, w, h), scale, "white");

@@ -18,10 +18,11 @@ jobs:
       - uses: actions/checkout@v7
       - run: node --test test/engine.test.mjs
       - run: python3 -m pip install --quiet --break-system-packages pillow && python3 tools/build.py
-      - name: Is it the file that updates.json names?
+      - name: Are its contents what is in this repository?
         run: |
-          if git diff --quiet updates.json; then same="same file as in updates.json"; else same="NOT the file in updates.json"; fi
-          echo "::notice title=build::$same, $(sha256sum dist/*.xpi | cut -c1-64)"
+          git diff --exit-code --stat src LICENSE.txt
+          if git diff --quiet updates.json; then same="also packed the same"; else same="packed by another version of the compression library"; fi
+          echo "::notice title=build::same contents as the source, $same"
       - uses: actions/upload-artifact@v7
         with:
           name: first-pass
@@ -31,8 +32,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-26, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [windows-2025, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
         zotero: ['8.0.4', '11.0']
+        include: # Apple processors: few of these computers are free at a time.
+          - { os: macos-15, zotero: '8.0.4' }
+          - { os: macos-26, zotero: '11.0' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     name: Zotero ${{ matrix.zotero }} on ${{ matrix.os }}

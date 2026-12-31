@@ -55,16 +55,36 @@ if not program:
     sys.exit(f"No Zotero in {zotero}")
 command = [str(program), "-profile", str(profile), "-datadir", str(data), "-no-remote", "-purgecaches"]
 env = dict(os.environ)
-if not visible:
+if visible:
+    if os.name == "nt":
+        command.append("-wait-for-browser")  # else zotero.exe starts the real program and ends
+else:
     command.append("-headless")
     env.update(MOZ_HEADLESS="1", MOZ_HEADLESS_WIDTH="1400", MOZ_HEADLESS_HEIGHT="1000")
 start = time.time()
 p = subprocess.Popen(command, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=os.name != "nt")
 result = out / "result.json"
+
+
+def pid():
+    """The process that has the window. On Windows that is not the one started above."""
+    file = out / "pid"
+    return int(file.read_text() or p.pid) if file.exists() else p.pid
+
+
 while time.time() - start < limit and not result.exists() and p.poll() is None:
     if visible:
-        desk.serve(out, p.pid)
+        desk.serve(out, pid())
     time.sleep(.15)
+seen = ""
+if not result.exists():  # what is it doing?
+    seen = f"Ended by itself with {p.poll()}." if p.poll() is not None else "Still running."
+    if visible:
+        desk.screen(out / "last-seen.png")
+    if sys.platform == "darwin" and p.poll() is None:
+        busy = subprocess.run(["ps", "-o", "%cpu=,stat=,time=", "-p", str(p.pid)], capture_output=True, text=True).stdout.strip()
+        stack = subprocess.run(["sample", str(p.pid), "2"], capture_output=True, text=True).stdout.split("Call graph:")[-1]
+        seen += f" {busy}\n" + "\n".join(l.strip()[:150] for l in stack.splitlines()[:45])
 try:
     p.wait(12 if result.exists() else 1)
 except subprocess.TimeoutExpired:  # end only what was started above
@@ -74,9 +94,8 @@ except subprocess.TimeoutExpired:  # end only what was started above
         os.killpg(p.pid, 9)
 if not result.exists():
     log = out / "log.txt"
-    if visible:
-        desk.screen(out / "last-seen.png")
-    sys.exit(f"No result after {time.time() - start:.0f} s.\n" + (log.read_text(encoding="utf8")[-3000:] if log.exists() else ""))
+    print(log.read_text(encoding="utf8")[-3000:] if log.exists() else "It did not begin.")
+    sys.exit(f"No result after {time.time() - start:.0f} s. {seen}")
 r = json.loads(result.read_text(encoding="utf8"))
 for line in r["steps"]:
     print(line)

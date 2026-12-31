@@ -1,6 +1,6 @@
-"""Draws the icons and packs src/ into dist/first-pass-<version>.xpi, and writes updates.json.  python tools/build.py"""
-import hashlib, json, pathlib, zipfile
-from PIL import Image, ImageDraw
+"""Packs src/ into dist/first-pass-<version>.xpi and writes updates.json.  python tools/build.py
+With the word "icons" it draws the icons again first (needs Pillow)."""
+import hashlib, json, pathlib, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SRC, DIST = ROOT / "src", ROOT / "dist"
@@ -8,6 +8,7 @@ TICKS = [1, .38, 1, 1, .38, .68, .38, 1, .38, .38, .38]  # the strip from the wi
 
 
 def icon(size):
+    from PIL import Image, ImageDraw
     s = size * 8
     im = Image.new("RGBA", (s, s), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -20,12 +21,17 @@ def icon(size):
     return im.resize((size, size), Image.LANCZOS)
 
 
-def main():
+def icons():
     (SRC / "icons").mkdir(exist_ok=True)
     for n in (48, 96):
         icon(n).save(SRC / "icons" / f"icon{n}.png", optimize=True)
     bars = "".join(f'<path d="M{1.5 + i * 2.7:.1f} {14 - 11 * t:.1f}h1.6V14h-1.6z"/>' for i, t in enumerate([1, .4, 1, .7, .4]))
     (SRC / "icons" / "menu.svg").write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="context-fill">{bars}</svg>\n', encoding="utf8", newline="\n")
+
+
+def main():
+    if "icons" in sys.argv:
+        icons()
     manifest = json.loads((SRC / "manifest.json").read_text(encoding="utf8"))
     version, app = manifest["version"], manifest["applications"]["zotero"]
     DIST.mkdir(exist_ok=True)

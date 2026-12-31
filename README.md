@@ -75,7 +75,7 @@ The checks for macOS and Linux are ready in `.github/workflows/check.yml`. They 
 
 ## Build
 
-`python tools/build.py` (Python with Pillow) writes `dist/first-pass-1.0.0.xpi` and `updates.json`. There are no dependencies.
+`python tools/build.py` writes `dist/first-pass-1.0.0.xpi` and `updates.json`. There are no dependencies.
 
 ## Licence
 

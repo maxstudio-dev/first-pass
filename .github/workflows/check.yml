@@ -17,7 +17,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: node --test test/engine.test.mjs
-      - run: python3 -m pip install --quiet --break-system-packages pillow && python3 tools/build.py
+      - run: python3 tools/build.py
       - name: Are its contents what is in this repository?
         run: |
           git diff --exit-code --stat src LICENSE.txt

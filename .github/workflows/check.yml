@@ -1,9 +1,9 @@
-# Checks First Pass in real Zotero on Windows, macOS and Linux. Runs with every change and by hand.
+# Checks First Pass in real Zotero on Windows and Linux. Runs with every change and by hand. For macOS see mac.yml.
 name: check
 on:
   push:
     branches: [main]
-    paths: ['src/**', 'test/**', 'tools/**', '.github/**']
+    paths: ['src/**', 'test/**', 'tools/**', '.github/workflows/check.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -32,11 +32,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        os: [windows-2025, ubuntu-24.04, ubuntu-24.04-arm]
         zotero: ['8.0.4', '11.0']
-        include: # Apple processors: few of these computers are free at a time.
-          - { os: macos-15, zotero: '8.0.4' }
-          - { os: macos-26, zotero: '11.0' }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
     name: Zotero ${{ matrix.zotero }} on ${{ matrix.os }}
@@ -56,12 +53,6 @@ jobs:
       - run: python tools/ci/get_zotero.py ${{ matrix.zotero }} "${{ runner.temp }}/zotero"
       - name: Without a window
         run: python tools/ci/check.py "${{ runner.temp }}/zotero" "${{ runner.temp }}/run" tour switch edge slow
-      - name: Three times more, because it once hung on a Mac
-        if: runner.os == 'macOS' && !cancelled()
-        run: |
-          failed=0
-          for n in 1 2 3; do python tools/ci/check.py "$RUNNER_TEMP/zotero" "$RUNNER_TEMP/again$n" tour switch edge || failed=1; done
-          exit $failed
       - name: With a window, real keys and the system's dialogs
         if: '!cancelled()'
         shell: bash

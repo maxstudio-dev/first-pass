@@ -30,7 +30,7 @@ It never decides for you. Decisions are ordinary Zotero tags such as `Screening:
 
 ## Install
 
-**Version 1.0.0 is not released yet.** It comes out once the checks on macOS and Linux have passed.
+**Version 1.0.0 is not released yet.** It comes out once the checks on macOS have passed.
 
 Then: download `first-pass-1.0.0.xpi` from the releases page. In Zotero: Tools > Plugins, then drag the file onto that window. In Firefox, right-click the link and choose Save Link As.
 
@@ -59,10 +59,12 @@ One file for all systems: it contains no compiled code. It follows the light or 
 | | Checked in |
 |---|---|
 | Windows 11 | Zotero 8.0.4, 9.0.6, 10.0.10 and 11.0 |
-| macOS, Apple and Intel | not run yet |
-| Linux, x86-64 and ARM | not run yet |
+| Windows Server 2025 | Zotero 8.0.4 and 11.0, also with real keys and the system's dialogs |
+| Ubuntu 24.04, x86-64 and ARM | Zotero 8.0.4 and 11.0, also with real keys and the system's dialogs |
+| macOS, Intel | not finished yet |
+| macOS, Apple | not run yet |
 
-The checks for macOS and Linux are ready in `.github/workflows/check.yml`. They use Zotero 8.0.4 and 11.0, once without a window and once with a visible one, real key presses and the system's own dialogs.
+The checks run on GitHub's computers with every change: `.github/workflows/check.yml` and `mac.yml`.
 
 ## Tested
 

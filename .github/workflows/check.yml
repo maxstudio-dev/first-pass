@@ -1,0 +1,69 @@
+# Checks First Pass in real Zotero on Windows, macOS and Linux. Runs with every change and by hand.
+name: check
+on:
+  push:
+    branches: [main]
+    paths: ['src/**', 'test/**', 'tools/**', '.github/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build: # Every computer below checks the very file this makes.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: node --test test/engine.test.mjs
+      - run: python3 -m pip install --quiet --break-system-packages pillow && python3 tools/build.py
+      - name: Is it the file that updates.json names?
+        run: |
+          if git diff --quiet updates.json; then same="same file as in updates.json"; else same="NOT the file in updates.json"; fi
+          echo "::notice title=build::$same, $(sha256sum dist/*.xpi | cut -c1-64)"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: first-pass
+          path: dist/*.xpi
+  zotero:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, macos-26, macos-15-intel, ubuntu-24.04, ubuntu-24.04-arm]
+        zotero: ['8.0.4', '11.0']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    name: Zotero ${{ matrix.zotero }} on ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v8
+        with:
+          name: first-pass
+          path: dist
+      - run: python -m pip install --quiet pillow
+      - name: Linux desktop
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openbox xdotool imagemagick libgtk-3-0t64 libdbus-glib-1-2 libasound2t64 libxt6t64 libxtst6
+      - run: python tools/ci/get_zotero.py ${{ matrix.zotero }} "${{ runner.temp }}/zotero"
+      - name: Without a window
+        run: python tools/ci/check.py "${{ runner.temp }}/zotero" "${{ runner.temp }}/run" tour switch edge
+      - name: With a window, real keys and the system's dialogs
+        if: '!cancelled()'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a -s "-screen 0 1440x900x24" bash -c 'openbox & sleep 2; python tools/ci/check.py "$RUNNER_TEMP/zotero" "$RUNNER_TEMP/run" desk'
+          else
+            python tools/ci/check.py "$RUNNER_TEMP/zotero" "$RUNNER_TEMP/run" desk
+          fi
+      - uses: actions/upload-artifact@v7
+        if: '!cancelled()'
+        with:
+          name: ${{ matrix.os }}-zotero-${{ matrix.zotero }}
+          path: ${{ runner.temp }}/run/*/out
+          retention-days: 14

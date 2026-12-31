@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "first-pass@maxstudio-dev.github.io": {
+      "updates": [
+        {
+          "version": "1.0.0",
+          "update_hash": "sha256:717e6f6604b17623e6e04839a479329107c99efe3f7bb6065acc13d60568bfee",
+          "update_link": "https://github.com/maxstudio-dev/first-pass/releases/download/v1.0.0/first-pass-1.0.0.xpi",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "8.0",
+              "strict_max_version": "11.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
